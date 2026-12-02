@@ -1,0 +1,31 @@
+name: Repository policy
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  docs-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check exact tracked tree
+        shell: python
+        run: |
+          import subprocess
+          from pathlib import Path
+          allowed = {b'.github/workflows/ci.yml', b'CONTRIBUTING.md', b'LICENSE', b'README.md', b'SECURITY.md'}
+          entries = subprocess.check_output(['git', 'ls-files', '--stage', '-z']).split(b'\0')[:-1]
+          paths = set()
+          for entry in entries:
+              metadata, path = entry.split(b'\t', 1)
+              mode, _, stage = metadata.split()
+              if mode != b'100644' or stage != b'0':
+                  raise SystemExit(f'Expected a regular non-executable file: {path!r}')
+              paths.add(path)
+          if paths != allowed:
+              raise SystemExit(f'Unexpected paths: {sorted(paths - allowed)!r}; missing: {sorted(allowed - paths)!r}')
+          for path in sorted(paths):
+              if not Path(path.decode()).read_text(encoding='utf-8').strip():
+                  raise SystemExit(f'Empty required file: {path!r}')
+          print('PASS: five tracked policy files; zero product files')
